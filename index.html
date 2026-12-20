@@ -652,15 +652,6 @@
       function getDiffCfg() {
         return DIFFICULTY_CONFIG[difficulty] || DIFFICULTY_CONFIG.easy;
       }
-        } catch (_) {}
-        return { bestScore: 0, bestTime: 0 };
-      }
-
-      function saveRecords(bestScore, bestTime) {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ bestScore, bestTime }));
-        } catch (_) {}
-      }
 
       // =========================================================
       // ゲーム定数・ワールド設定
@@ -1161,6 +1152,7 @@
       document.getElementById('btn-mute-title').addEventListener('click', toggleMute);
       document.getElementById('btn-diff-hud').addEventListener('click', toggleDifficulty);
       document.getElementById('btn-diff-title').addEventListener('click', toggleDifficulty);
+      const goTitle = () => {
         gameState = 'title';
         dangerVignette.classList.remove('frenzy');
         dangerVignette.style.opacity = '0';
@@ -1509,6 +1501,16 @@
             }
           }
           if (Math.hypot(item.x - p.x, item.y - p.y) < p.radius + item.r + 8) {
+            s.combo = Math.min(8, s.combo + 1);
+            s.comboTimer = 5.5;
+            const gained = Math.round(item.points * (1 + (s.combo - 1) * 0.25));
+            s.score += gained;
+            sound.playCoin(s.combo);
+            addToast(`${item.isBuoy ? '🛟 救助ブイ' : '🪙 コイン'} +${gained}`, 'amber');
+            s.pickups.splice(i, 1);
+          }
+        }
+
         // --- 宝箱スポーン＆開封 ---
         s.chestSpawnTimer -= dt;
         if (s.chestSpawnTimer <= 0 && s.chests.length < 5) {
@@ -1580,6 +1582,13 @@
         if (p.magnetTimer > 0) badges.push(`<span class="px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-300/60 text-amber-100">🧲 磁石 ${p.magnetTimer.toFixed(1)}s</span>`);
         if (sh.stunTimer > 0) badges.push(`<span class="px-2 py-0.5 rounded-full bg-purple-500/25 border border-purple-300/60 text-purple-100">💫 怯み ${sh.stunTimer.toFixed(1)}s</span>`);
         ui.statusBadges.innerHTML = badges.join('');
+
+        const phaseNames = {
+          1: 'PHASE 1 · 巡航',
+          2: 'PHASE 2 · 追跡',
+          3: 'PHASE 3 · 警戒',
+          4: 'PHASE 4 · 狂騒',
+          5: 'PHASE 5 · 深淵'
         };
         ui.phase.textContent = phaseNames[s.phase] || `PHASE ${s.phase}`;
 
@@ -1761,6 +1770,42 @@
             ctx.beginPath();
             ctx.arc(0, 0, b.r * 0.65, 0, Math.PI * 2);
             ctx.stroke();
+          } else {
+            ctx.fillStyle = 'rgba(103, 232, 249, 0.25)';
+            ctx.strokeStyle = '#bae6fd';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 救助ブイ・コイン描画
+        for (const item of s.pickups) {
+          ctx.save();
+          ctx.translate(item.x, item.y + Math.sin(item.pulse) * 4);
+          if (item.isBuoy) {
+            ctx.fillStyle = '#f97316';
+            ctx.strokeStyle = '#fff7ed';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, item.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = '#facc15';
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, item.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
         // 宝箱描画
         for (const ch of s.chests) {
           const bobY = Math.sin(ch.bobPhase) * 5;
@@ -1920,6 +1965,52 @@
           ctx.arc(0, 0, 25, 0, Math.PI * 2);
           ctx.stroke();
         }
+
+        ctx.restore();
+      }
+
+      function drawShark(sh) {
+        ctx.save();
+        ctx.translate(sh.x, sh.y);
+        ctx.rotate(sh.angle);
+
+        if (sh.mode === 'telegraph') {
+          ctx.strokeStyle = 'rgba(248, 113, 113, 0.75)';
+          ctx.setLineDash([12, 10]);
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(28, 0);
+          ctx.lineTo(540, 0);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        const wag = Math.sin(sh.tailPhase) * 14;
+        ctx.fillStyle = sh.stunTimer > 0 ? '#a855f7' : (sh.mode === 'dash' ? '#dc2626' : '#475569');
+        ctx.beginPath();
+        ctx.moveTo(-34, 0);
+        ctx.lineTo(-64, -22 + wag);
+        ctx.lineTo(-56, 0 + wag * 0.4);
+        ctx.lineTo(-64, 22 + wag);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = sh.stunTimer > 0 ? '#c084fc' : (sh.mode === 'dash' ? '#ef4444' : '#64748b');
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44, 21, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(24, -7, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(25.5, -7, 2.1, 0, Math.PI * 2);
+        ctx.fill();
 
         ctx.restore();
       }
